@@ -10,6 +10,7 @@ import QRCode from "qrcode";
 
 import { GAMES } from "./js/data/games.js";
 import { QUIZ_QUESTIONS } from "./js/data/quiz.js";
+import { MUSIC_SUGGESTIONS } from "./js/data/music.js";
 import { TRUE_FALSE_QUESTIONS } from "./js/data/true-false.js";
 import * as spotify from "./spotify.js";
 
@@ -34,7 +35,7 @@ const ROUNDS = {
   quiz: QUIZ_QUESTIONS.length,
   movies: 10,
   memory: 1,
-  music: 8,
+  music: MUSIC_SUGGESTIONS.length,
   truefalse: TRUE_FALSE_QUESTIONS.length,
   creativity: 7,
   observation: 5,

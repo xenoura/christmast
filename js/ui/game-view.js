@@ -4,7 +4,7 @@ import { GAMES } from "../data/games.js";
 import { questionText } from "../data/question-text.js";
 import { MEMORY_ITEMS } from "../data/memory.js";
 import { MUSIC_SUGGESTIONS } from "../data/music.js";
-import { mountSpotifyPanel } from "./spotify-panel.js";
+import { mountMusicPanel } from "./music-panel.js";
 
 // Página de um desafio (/game/<id>): cabeçalho, controlos, apresentação na TV e marcação do host.
 // Está ligada ao servidor por WebSocket. Quiz e V/F corrigem sozinhos; os restantes são marcados pelo host
@@ -51,7 +51,7 @@ export function renderGame(gameId) {
   if (spotifyBox) wrap.append(spotifyBox);
 
   const conn = connectAs("host");
-  const spotify = spotifyBox ? mountSpotifyPanel(spotifyBox, () => (state ? MUSIC_SUGGESTIONS[state.questionIndex] : null)) : null;
+  if (spotifyBox) mountMusicPanel(spotifyBox, () => (state ? MUSIC_SUGGESTIONS[state.questionIndex] : null));
   let state = null;
   let selectSent = false;
   let memoryUntil = 0;
