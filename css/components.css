@@ -345,3 +345,15 @@ tr:last-child td { border-bottom: none; }
   border: 1px solid var(--line);
   background: rgba(255,255,255,0.06);
 }
+
+/* ---- Páginas de jogo (host) e desenho (telemóvel) ---- */
+.game-page .big-clock { font-size: clamp(2rem, 5vw, 3.2rem); font-weight: 700; margin: 10px 0 4px; }
+.game-page .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+.game-page .gallery-item { margin: 0; background: rgba(0,0,0,0.2); border-radius: 12px; padding: 10px; }
+.game-page .gallery-item img { width: 100%; border-radius: 8px; background: #fff; }
+.game-page .gallery-item figcaption { margin: 8px 0; font-weight: 600; }
+.drawing-box { display: grid; gap: 10px; }
+.draw-canvas { width: 100%; height: auto; aspect-ratio: 3 / 2; background: #fff; border-radius: 12px; touch-action: none; cursor: crosshair; }
+.palette { display: flex; gap: 10px; flex-wrap: wrap; }
+.swatch { width: 40px; height: 40px; border-radius: 50%; border: 3px solid rgba(255,255,255,0.4); cursor: pointer; }
+.swatch.active { border-color: #fff; box-shadow: 0 0 0 3px rgba(47,179,109,0.8); }

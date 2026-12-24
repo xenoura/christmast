@@ -6,7 +6,8 @@
   "description": "Natal Game Night 2026 — noite de jogos natalícios local com ecrã na TV e controladores no telemóvel",
   "scripts": {
     "start": "node server.js",
-    "dev": "node server.js"
+    "dev": "node server.js",
+    "test": "node --test test/ws.test.js"
   },
   "dependencies": {
     "express": "^5.1.0",

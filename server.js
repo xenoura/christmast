@@ -90,6 +90,11 @@ app.get("/api/spotify/callback", async (req, res) => {
     res.status(500).send(`Falha ao autenticar Spotify: ${e.message}`);
   }
 });
+app.get("/api/spotify/refresh", async (_req, res) => {
+  const token = await spotify.getValidToken();
+  if (!token) return res.status(401).json({ ok: false, error: "Sem sessão Spotify. Volta a entrar em /api/spotify/auth." });
+  res.json({ ok: true });
+});
 app.get("/api/spotify/token", async (_req, res) => {
   const token = await spotify.getValidToken();
   if (!token) return res.status(401).json({ error: "Sem sessão Spotify" });
@@ -142,6 +147,7 @@ const room = {
   questionIndex: 0,
   revealed: false,
   answers: {}, // key `${gameId}:${index}` -> { [playerId]: { ...answer, points?, award? } }
+  revealedKeys: new Set(), // perguntas já reveladas; só estas contam para a pontuação
   drawing: {
     active: false,
     round: 0,
@@ -178,6 +184,17 @@ function total(p) {
   return Object.values(p.scores || {}).reduce((s, n) => s + (Number(n) || 0), 0);
 }
 
+// Valores válidos que o host pode atribuir, por jogo. Devolve null se inválido.
+function awardPoints(gameId, msg) {
+  const raw = msg.correct === true ? 10 : msg.correct === false ? 0 : Number(msg.points);
+  if (!Number.isInteger(raw)) return null;
+  if (gameId === "memory") return raw >= 0 && raw <= 15 ? raw : null;
+  if (gameId === "music") return [0, 5, 10].includes(raw) ? raw : null;
+  if (gameId === "movies" || gameId === "observation") return [0, 10].includes(raw) ? raw : null;
+  if (gameId === "final") return raw >= -20 && raw <= 20 ? raw : null;
+  return raw >= -100 && raw <= 100 ? raw : null;
+}
+
 function recomputeScores() {
   for (const p of room.players.values()) p.scores = {};
   for (const [key, entries] of Object.entries(room.answers)) {
@@ -185,6 +202,8 @@ function recomputeScores() {
     for (const [pid, ans] of Object.entries(entries)) {
       const p = room.players.get(pid);
       if (!p) continue;
+      // Nada de pontos (nem de certo/errado) antes de a pergunta ser revelada.
+      if (!ans.manual && !room.revealedKeys.has(key)) continue;
       const pts = Number(ans.points ?? ans.award ?? 0);
       p.scores[gameId] = (p.scores[gameId] || 0) + pts;
     }
@@ -211,12 +230,24 @@ function leaderboard() {
     }));
 }
 
+// Todos os ligados enviaram (quiz, memória, música, etc.) ou o desenho já tem todos os envios.
+function allSubmitted() {
+  const connectedCount = [...room.players.values()].filter((p) => p.connected).length;
+  if (!connectedCount) return false;
+  if (room.gameId === "creativity") {
+    return Object.keys(room.drawing.drawings[room.drawing.round] || {}).length >= connectedCount;
+  }
+  const entries = room.gameId ? room.answers[questionKey()] || {} : {};
+  return Object.keys(entries).length >= connectedCount;
+}
+
 function drawingState(forPlayerId = null) {
   const d = room.drawing;
   const roundDrawings = d.drawings[d.round] || {};
   const roundAwards = d.awards[d.round] || {};
   return {
     ...d,
+    remainingMs: d.active ? Math.max(0, d.endsAt - Date.now()) : 0,
     connectedCount: [...room.players.values()].filter((p) => p.connected).length,
     drawingCount: Object.keys(roundDrawings).length,
     drawings: forPlayerId
@@ -248,7 +279,7 @@ function buildHostState() {
     rounds: room.gameId ? ROUNDS[room.gameId] : 0,
     questionIndex: room.questionIndex,
     revealed: room.revealed,
-    allAnswered: connectedCount > 0 && Object.keys(entries).length >= connectedCount,
+    allAnswered: allSubmitted(),
     connectedCount,
     players: [...room.players.values()].map((p) => ({
       id: p.id,
@@ -277,11 +308,8 @@ function buildPlayerState(p) {
   const entries = key ? room.answers[key] || {} : {};
   const game = GAMES.find((g) => g.id === room.gameId) || null;
   const own = entries[p.id] || null;
-  const publicOwn = own
-    ? room.revealed
-      ? own
-      : Object.fromEntries(Object.entries(own).filter(([k]) => !["correct", "points", "award"].includes(k)))
-    : null;
+  // Antes da revelação, o jogador só recebe "enviada": nada sobre certo/errado ou pontos.
+  const publicOwn = own ? (room.revealed ? own : { sent: true }) : null;
   return {
     type: "player-state",
     role: "player",
@@ -438,14 +466,27 @@ function handleMessage(ws, data) {
     }
     case "host:reveal": {
       if (!room.gameId) return;
-      room.revealed = typeof msg.value === "boolean" ? msg.value : !room.revealed;
+      const wantReveal = typeof msg.value === "boolean" ? msg.value : !room.revealed;
+      // Revelar só quando todos os ligados responderam, salvo se o host forçar.
+      if (wantReveal && !room.revealed && !msg.force && !allSubmitted()) {
+        err(ws, "Ainda faltam respostas. Usa 'Forçar revelação' se alguém se desligou.");
+        return;
+      }
+      room.revealed = wantReveal;
+      if (wantReveal) room.revealedKeys.add(questionKey());
+      else room.revealedKeys.delete(questionKey());
+      recomputeScores();
+      log("INFO", `Respostas ${room.revealed ? "reveladas" : "ocultadas"} em ${questionKey()}${msg.force ? " (forçado)" : ""}`);
       broadcastStates();
       break;
     }
     case "host:restart-game": {
       if (!room.gameId) return;
       for (const key of Object.keys(room.answers)) {
-        if (key.startsWith(`${room.gameId}:`)) delete room.answers[key];
+        if (key.startsWith(`${room.gameId}:`)) {
+          delete room.answers[key];
+          room.revealedKeys.delete(key);
+        }
       }
       room.questionIndex = 0;
       room.revealed = false;
@@ -461,11 +502,10 @@ function handleMessage(ws, data) {
       if (!p) return;
       const bucket = (room.answers[key] ||= {});
       const prev = bucket[pid] || { text: "" };
-      const points = msg.correct === true
-        ? 10
-        : msg.correct === false
-          ? 0
-          : Math.max(-100, Math.min(100, Number(msg.points) || 0));
+      // Pontuação só pode ser atribuída depois da revelação, e cada jogo tem os seus valores válidos.
+      if (!room.revealed) return err(ws, "Revela as respostas antes de marcar.");
+      const points = awardPoints(room.gameId, msg);
+      if (points === null) return err(ws, "Pontuação inválida para este jogo.");
       bucket[pid] = { ...prev, award: points, manual: true, marked: true };
       log("INFO", `Host marcou ${p.name}: ${points} pts em ${key}`);
       recomputeScores();
@@ -475,7 +515,8 @@ function handleMessage(ws, data) {
     case "host:start-drawing": {
       if (room.gameId !== "creativity") return;
       const d = room.drawing;
-      d.round = Number.isInteger(msg.round) ? msg.round : d.round + 1;
+      // Cada tema (pergunta) tem a sua ronda de desenho.
+      d.round = room.questionIndex;
       d.duration = 30;
       d.startedAt = Date.now();
       d.endsAt = d.startedAt + d.duration * 1000;
@@ -489,6 +530,11 @@ function handleMessage(ws, data) {
     }
     case "host:show-drawings": {
       if (room.gameId !== "creativity") return;
+      // Dá 2 s de margem para o envio automático dos telemóveis chegar antes da galeria.
+      const timeUp = Date.now() >= room.drawing.endsAt + 2000;
+      if (!allSubmitted() && !timeUp && !msg.force) {
+        return err(ws, "Ainda faltam desenhos e o tempo não acabou.");
+      }
       room.drawing.active = false;
       room.drawing.shown = true;
       log("INFO", `Desenhos da ronda ${room.drawing.round} revelados`);
@@ -499,7 +545,9 @@ function handleMessage(ws, data) {
       const pid = String(msg.playerId || "");
       if (!room.players.has(pid)) return;
       const r = room.drawing.round;
-      const pts = Math.max(-100, Math.min(100, Number(msg.points) || 0));
+      if (!room.drawing.shown) return err(ws, "Mostra os desenhos antes de os marcar.");
+      const pts = Number(msg.points);
+      if (![0, 5, 10].includes(pts)) return err(ws, "Desenhos: só 0, 5 ou 10 pontos.");
       (room.drawing.awards[r] ||= {})[pid] = pts;
       recomputeScores();
       broadcastStates();
@@ -526,6 +574,7 @@ function handleMessage(ws, data) {
       }
       room.players.clear();
       room.answers = {};
+      room.revealedKeys.clear();
       room.gameId = null;
       room.questionIndex = 0;
       room.revealed = false;
@@ -589,7 +638,7 @@ function handleAnswer(ws, msg) {
     entry = { text: String(msg.text || "").trim().slice(0, 140), bet: actualBet, award: 0 };
   } else {
     entry = {
-      text: String(msg.text || "").trim().slice(0, 140),
+      text: String(msg.text || "").trim().slice(0, gameId === "memory" ? 1000 : 140),
       title: String(msg.title || "").trim().slice(0, 100),
       artist: String(msg.artist || "").trim().slice(0, 100),
       award: 0,

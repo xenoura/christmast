@@ -49,7 +49,7 @@ export function questionText(gameId, index, revealed = false) {
       return {
         label: "Desafio de memória (30s)",
         text: "Memoriza os 15 elementos e escreve os que te lembrares.",
-        list: MEMORY_ITEMS,
+        list: MEMORY_ITEMS, // o ecrã da TV mostra a lista; o telemóvel não a recebe (ver phone.js)
         answer: revealed ? `Lista completa: ${MEMORY_ITEMS.join(", ")}` : null,
         kind: "text",
         placeholder: "Escreve os elementos separados por vírgulas",
@@ -69,11 +69,10 @@ export function questionText(gameId, index, revealed = false) {
       const p = CREATIVITY_PROMPTS[index];
       if (!p) return null;
       return {
-        label: `Desafio ${index + 1} de ${CREATIVITY_PROMPTS.length}`,
-        text: p,
+        label: `Desenho ${index + 1} de ${CREATIVITY_PROMPTS.length} • 30 s`,
+        text: `Desenha: ${p}`,
         answer: null,
-        kind: "text",
-        placeholder: "Escreve a tua ideia (opcional)",
+        kind: "drawing",
       };
     }
     case "observation": {

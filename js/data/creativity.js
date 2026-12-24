@@ -1,9 +1,10 @@
+// Desenhos rápidos: 7 temas curtos, 30 s por desenho. Cada tema é uma ronda.
 export const CREATIVITY_PROMPTS = [
-  "Desenhar o Pai Natal sem levantar a caneta.",
-  "Inventar um anúncio para uma árvore de Natal.",
-  "Criar uma história de Natal em 30 segundos.",
-  "Inventar um novo nome para uma rena.",
-  "Fazer um discurso de Natal como se fosse o Presidente da República.",
-  "Vender um presente imaginário em 30 segundos.",
-  "Inventar uma nova tradição natalícia.",
+  "Pai Natal",
+  "Rena",
+  "Árvore",
+  "Floco de neve",
+  "Presente",
+  "Boneco de neve",
+  "Estrela",
 ];
