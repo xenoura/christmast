@@ -18,7 +18,7 @@ function screenFromHash() {
   }
   // Fallback para leitores de QR que removem o fragmento #
   const parts = location.pathname.replace(/^\/+|\/+$/g, "").split("/");
-  if (["join", "play", "lobby"].includes(parts[0])) {
+  if (["join", "play", "lobby", "game"].includes(parts[0])) {
     return { screen: parts[0], param: parts[1] || null };
   }
   return { screen: "home", param: null };

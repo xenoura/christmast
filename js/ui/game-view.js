@@ -1,227 +1,326 @@
-import { el } from "../utils/dom.js";
-import { getGameById } from "../data/games.js";
-import { QUIZ_QUESTIONS } from "../data/quiz.js";
-import { MOVIE_EMOJI_QUESTIONS } from "../data/movies.js";
+import { el, clear } from "../utils/dom.js";
+import { connectAs } from "../net/client.js";
+import { GAMES } from "../data/games.js";
+import { questionText } from "../data/question-text.js";
 import { MEMORY_ITEMS } from "../data/memory.js";
 import { MUSIC_SUGGESTIONS } from "../data/music.js";
-import { TRUE_FALSE_QUESTIONS } from "../data/true-false.js";
-import { CREATIVITY_PROMPTS } from "../data/creativity.js";
-import { OBSERVATION_CHALLENGES } from "../data/observation.js";
-import { FINAL_QUESTIONS, FINAL_TIEBREAKER } from "../data/final.js";
-import { createTimer } from "../utils/timer.js";
+import { mountSpotifyPanel } from "./spotify-panel.js";
+
+// Página de um desafio (/game/<id>): cabeçalho, controlos, apresentação na TV e marcação do host.
+// Está ligada ao servidor por WebSocket. Quiz e V/F corrigem sozinhos; os restantes são marcados pelo host
+// depois da revelação. A pontuação é sempre recalculada no servidor.
+const MEMORY_LIST_MS = 30000;
+const OBSERVATION_MS = 30000;
+const DRAW_GRACE_MS = 2000;
+const AUTO_SCORE = new Set(["quiz", "truefalse"]);
 
 export function renderGame(gameId) {
-  const game = getGameById(gameId);
-  if (!game) return el("div", {}, el("p", {}, "Jogo não encontrado."));
+  const game = GAMES.find((g) => g.id === gameId);
+  const wrap = el("div", { class: "game-shell game-page" });
+  if (!game) {
+    wrap.append(
+      el("div", { class: "notice" }, "Jogo não encontrado."),
+      el("a", { class: "btn", href: "#home" }, "⬅ Voltar ao início")
+    );
+    return wrap;
+  }
 
-  const wrap = el("div", { class: "game-placeholder" });
+  const banner = el("div", { class: "notice" }, "A ligar ao servidor local…");
+  const salaLink = el("a", { class: "btn btn-ghost", href: "#lobby" }, "🎄 Ir para a sala");
+  const presentation = el("div", {});
+  const controls = el("div", {});
+  const marking = el("div", {});
+  const spotifyBox = gameId === "music" ? el("div", { class: "card", style: "margin-top:14px" }) : null;
+
   wrap.append(
     el("div", { class: "screen-header" },
       el("div", {},
         el("h2", {}, `Jogo ${game.num} — ${game.name}`),
-        el("p", {}, `${game.duration} • ${game.players} • Pontuação: ${game.points}`)
+        el("p", {}, `${game.duration} • Pontuação: ${game.points}`)
       ),
-      el("button", { class: "btn", "data-goto": "games" }, "Voltar aos jogos")
-    )
+      el("div", { class: "controls-row" },
+        el("a", { class: "btn", href: "#home" }, "⬅ Voltar ao início"),
+        salaLink
+      )
+    ),
+    banner,
+    presentation,
+    controls,
+    marking
   );
+  if (spotifyBox) wrap.append(spotifyBox);
 
-  if (gameId === "quiz") wrap.append(renderQuiz());
-  else if (gameId === "movies") wrap.append(renderMovies());
-  else if (gameId === "memory") wrap.append(renderMemory());
-  else if (gameId === "music") wrap.append(renderMusic());
-  else if (gameId === "truefalse") wrap.append(renderTrueFalse());
-  else if (gameId === "creativity") wrap.append(renderCreativity());
-  else if (gameId === "observation") wrap.append(renderObservation());
-  else if (gameId === "final") wrap.append(renderFinal());
-  else wrap.append(el("div", { class: "empty" }, "Este jogo ainda não tem ecrã dedicado."));
+  const conn = connectAs("host");
+  const spotify = spotifyBox ? mountSpotifyPanel(spotifyBox, () => (state ? MUSIC_SUGGESTIONS[state.questionIndex] : null)) : null;
+  let state = null;
+  let selectSent = false;
+  let memoryUntil = 0;
+  let memoryTimer = null;
+  let obsHidden = false;
+  let obsEndsAt = 0;
+  let drawEndsAt = 0;
+  let drawKey = "";
+  let drawTimer = null;
+
+  conn.onState((s) => {
+    state = s;
+    clear(banner);
+    banner.append(el("span", {}, `🎄 Sala ${s.roomCode} • ${s.connectedCount}/${s.players.length} ligados`));
+    salaLink.setAttribute("href", `#lobby/${s.roomCode}`);
+    if (s.gameId !== gameId && !selectSent) {
+      selectSent = true;
+      conn.send({ type: "host:select-game", gameId });
+    }
+    if (s.drawing?.active) {
+      const key = `${s.drawing.round}:${s.drawing.endsAt}`;
+      if (key !== drawKey) {
+        drawKey = key;
+        drawEndsAt = Date.now() + (s.drawing.remainingMs || 0);
+        // Repinta quando o tempo acabar, para ativar "Mostrar desenhos".
+        clearTimeout(drawTimer);
+        drawTimer = setTimeout(paint, (s.drawing.remainingMs || 0) + DRAW_GRACE_MS + 100);
+      }
+    }
+    paint();
+  });
+  conn.onError((m) => {
+    clear(banner);
+    banner.append(el("span", {}, `⚠️ ${m}`));
+  });
+
+  // Relógios (memória, observação e desenho) atualizam só o número, sem repintar o ecrã.
+  const clock = setInterval(() => {
+    if (!wrap.isConnected) {
+      if (Date.now() > created + 3000) clearInterval(clock);
+      return;
+    }
+    const now = Date.now();
+    const sec = (end) => String(Math.max(0, Math.ceil((end - now) / 1000)));
+    const d = wrap.querySelector("[data-clock='draw']");
+    if (d) d.textContent = sec(drawEndsAt);
+    const o = wrap.querySelector("[data-clock='obs']");
+    if (o) o.textContent = sec(obsEndsAt);
+  }, 250);
+  const created = Date.now();
+
+  function paint() {
+    if (!state) return;
+    paintPresentation();
+    paintControls();
+    paintMarking();
+  }
+
+  // ---------- Apresentação na TV ----------
+  function paintPresentation() {
+    clear(presentation);
+    const q = questionText(gameId, state.questionIndex, state.revealed);
+    const box = el("div", { class: "question-box" });
+    presentation.append(box);
+    if (!q) {
+      box.append(el("div", { class: "q-text" }, "Sem pergunta nesta posição."));
+      return;
+    }
+    box.append(el("div", { class: "q-label" }, q.label));
+
+    if (gameId === "creativity") {
+      const d = state.drawing;
+      box.append(el("div", { class: "q-text" }, q.text));
+      if (d.active) {
+        box.append(el("p", { class: "big-clock" }, "⏱ ", el("span", { "data-clock": "draw" }, "30")));
+        box.append(el("p", { class: "muted small" }, `Desenhos enviados: ${d.drawingCount}/${d.connectedCount}`));
+      } else if (d.shown) {
+        box.append(el("p", { class: "muted" }, "Desenhos mostrados (galeria abaixo)."));
+      } else {
+        box.append(el("p", { class: "muted" }, "Inicia o desenho quando todos estiverem prontos."));
+      }
+      return;
+    }
+
+    if (gameId === "memory") {
+      const showing = Date.now() < memoryUntil;
+      if (showing) {
+        box.append(memoryImage());
+      } else {
+        box.append(el("p", { class: "muted", style: "margin-top:10px" }, "Lista escondida. Os jogadores escrevem o que se lembram no telemóvel."));
+      }
+      if (state.revealed) box.append(el("div", { class: "notice", style: "margin-top:14px" }, q.answer));
+      return;
+    }
+
+    box.append(el("div", { class: "q-text", style: q.big ? "font-size:clamp(2rem,5vw,4rem)" : "" }, q.text));
+    if (gameId === "observation") {
+      if (q.image && !obsHidden) {
+        box.append(el("img", { src: q.image, alt: "Imagem do desafio de observação", style: "margin-top:12px; max-height:50vh; border-radius:10px;" }));
+      } else if (!q.image) {
+        box.append(el("p", { class: "muted", style: "margin-top:10px" }, "Sem imagem ligada. Ver assets/images/observation/CREDITS.md e js/data/observation.js."));
+      } else {
+        box.append(el("p", { class: "muted", style: "margin-top:10px" }, "Imagem escondida."));
+      }
+    }
+    if (q.options?.length && gameId !== "music") {
+      const opts = el("div", { class: "options", style: "margin-top:14px" });
+      q.options.forEach((o) => opts.append(el("div", { class: "option" }, o)));
+      box.append(opts);
+    }
+    if (q.answer) box.append(el("div", { class: "notice", style: "margin-top:14px" }, q.answer));
+  }
+
+  function memoryImage() {
+    const fallback = el("ol", { style: "columns:2; gap:24px; font-size:1.2rem; margin-top:10px" },
+      ...MEMORY_ITEMS.map((it) => el("li", {}, it)));
+    const img = el("img", {
+      src: "/assets/images/ui/memory-list.png",
+      alt: "Lista de 15 itens para memorizar",
+      style: "width:100%; max-width:900px; border-radius:12px; margin-top:12px",
+    });
+    img.addEventListener("error", () => img.replaceWith(fallback));
+    return img;
+  }
+
+  // ---------- Controlos ----------
+  function paintControls() {
+    clear(controls);
+    const idx = state.questionIndex;
+    const nav = el("div", { class: "controls-row", style: "margin-top:12px" },
+      el("button", { class: "btn", disabled: idx <= 0, onClick: () => conn.send({ type: "host:prev" }) }, "Anterior"),
+      el("button", { class: "btn btn-secondary", disabled: idx >= state.rounds - 1, onClick: () => conn.send({ type: "host:next" }) }, "Seguinte")
+    );
+    const extra = el("div", { class: "controls-row", style: "margin-top:10px" });
+
+    if (gameId === "creativity") {
+      const d = state.drawing;
+      const timeUp = Date.now() >= drawEndsAt + DRAW_GRACE_MS;
+      const ready = state.allAnswered || (d.active && timeUp);
+      extra.append(
+        el("button", { class: "btn btn-primary", disabled: d.active, onClick: () => conn.send({ type: "host:start-drawing" }) }, "🎨 Iniciar desenho (30s)"),
+        el("button", { class: "btn btn-secondary", disabled: !d.active || !ready, onClick: () => conn.send({ type: "host:show-drawings" }) }, "🖼️ Mostrar desenhos"),
+        el("button", { class: "btn btn-ghost", disabled: !d.active || ready, onClick: () => { if (confirm("Mostrar os desenhos já, sem esperar?")) conn.send({ type: "host:show-drawings", force: true }); } }, "Forçar galeria"),
+        el("span", { class: "badge" }, `Desenhos: ${d.drawingCount}/${d.connectedCount}`)
+      );
+    } else {
+      extra.append(
+        el("button", { class: "btn btn-primary", disabled: state.revealed || !state.allAnswered, onClick: () => conn.send({ type: "host:reveal", value: true }) }, "👁️ Revelar respostas"),
+        el("button", { class: "btn btn-secondary", disabled: state.revealed || state.allAnswered, onClick: () => { if (confirm("Revelar sem todas as respostas? (alguém se desligou)")) conn.send({ type: "host:reveal", value: true, force: true }); } }, "⚠️ Forçar revelação"),
+        el("button", { class: "btn", disabled: !state.revealed, onClick: () => conn.send({ type: "host:reveal", value: false }) }, "Ocultar respostas")
+      );
+      if (gameId === "memory") {
+        extra.append(el("button", { class: "btn btn-secondary", onClick: () => {
+          memoryUntil = Date.now() + MEMORY_LIST_MS;
+          clearTimeout(memoryTimer);
+          memoryTimer = setTimeout(paint, MEMORY_LIST_MS + 50);
+          paint();
+        } }, "🧠 Mostrar lista (30s)"));
+      }
+      if (gameId === "observation") {
+        extra.append(
+          el("button", { class: "btn btn-ghost", onClick: () => { obsHidden = !obsHidden; paint(); } }, obsHidden ? "Mostrar imagem" : "Esconder imagem"),
+          el("button", { class: "btn btn-ghost", onClick: () => { obsEndsAt = Date.now() + OBSERVATION_MS; } }, "⏱ Observação 30s"),
+          el("span", { class: "big-clock" }, el("span", { "data-clock": "obs" }, "0"), " s")
+        );
+      }
+      extra.append(el("button", { class: "btn btn-ghost", onClick: () => { if (confirm("Limpar respostas e pontos deste jogo?")) conn.send({ type: "host:restart-game" }); } }, "Reiniciar jogo"));
+      extra.append(el("span", { class: "badge" }, `Respostas: ${state.answerCount}/${state.connectedCount}`));
+    }
+    controls.append(nav, extra);
+  }
+
+  // ---------- Marcação do host ----------
+  function paintMarking() {
+    clear(marking);
+    if (gameId === "creativity") return paintGallery();
+
+    const card = el("section", { class: "card", style: "margin-top:14px" }, el("h3", {}, "✍️ Respostas e pontuação"));
+    if (!state.revealed) {
+      card.append(el("p", { class: "muted small", style: "margin-top:8px" },
+        `Respostas escondidas até revelares (${state.answerCount}/${state.connectedCount} enviadas).`));
+      marking.append(card);
+      return;
+    }
+    const byId = Object.fromEntries((state.answers || []).map((a) => [a.playerId, a]));
+    const list = el("div", { class: "list" });
+    state.players.forEach((p) => list.append(answerRow(p, byId[p.id] || null)));
+    card.append(el("div", { style: "height:10px" }), list);
+    marking.append(card);
+  }
+
+  function describe(a) {
+    if (!a) return "Sem resposta";
+    if (gameId === "quiz") return `Resposta: ${String.fromCharCode(65 + Number(a.value))} • ${a.correct ? "✅ Certo" : "❌ Errado"}`;
+    if (gameId === "truefalse") return `Resposta: ${a.value ? "Verdadeiro" : "Falso"} • ${a.correct ? "✅ Certo" : "❌ Errado"}`;
+    if (gameId === "music") return [a.title, a.artist].filter(Boolean).join(" — ") || "Sem texto";
+    if (gameId === "final") return `Aposta: ${a.bet} pts${a.text ? ` • "${a.text}"` : ""}`;
+    return a.text || "Sem texto";
+  }
+
+  function answerRow(p, a) {
+    const pts = a ? Number(a.points ?? a.award ?? 0) : 0;
+    const info = el("div", {}, el("div", { class: "name" }, p.name), el("div", { class: "sub" }, describe(a)));
+    const right = el("div", {}, el("span", { class: "pill" }, `${pts} pts`));
+
+    if (AUTO_SCORE.has(gameId)) return el("div", { class: "list-item" }, info, right);
+    if (!a) return el("div", { class: "list-item" }, info, right);
+
+    const pid = p.id;
+    const award = (points) => conn.send({ type: "host:award", playerId: pid, points });
+
+    if (gameId === "memory") {
+      const input = el("input", { class: "input", type: "number", min: "0", max: "15", value: String(pts), style: "width:90px" });
+      right.append(el("div", { class: "controls-row" },
+        input,
+        el("button", { class: "btn btn-secondary", onClick: () => award(Number(input.value)) }, "Guardar")
+      ));
+    } else if (gameId === "music") {
+      right.append(el("div", { class: "controls-row" },
+        ...[0, 5, 10].map((v) => el("button", { class: pts === v ? "btn btn-secondary" : "btn btn-ghost", onClick: () => award(v) }, `${v}`))
+      ));
+    } else if (gameId === "final") {
+      const bet = Number(a.bet || 0);
+      right.append(el("div", { class: "controls-row" },
+        el("button", { class: "btn btn-secondary", onClick: () => award(bet) }, `Acertou (+${bet})`),
+        el("button", { class: "btn btn-ghost", onClick: () => award(-bet) }, `Errou (-${bet})`)
+      ));
+    } else {
+      // movies, observation: certo/errado → 10/0
+      right.append(el("div", { class: "controls-row" },
+        el("button", { class: pts === 10 ? "btn btn-secondary" : "btn btn-ghost", onClick: () => conn.send({ type: "host:award", playerId: pid, correct: true }) }, "✅ Certo"),
+        el("button", { class: pts === 0 ? "btn btn-secondary" : "btn btn-ghost", onClick: () => conn.send({ type: "host:award", playerId: pid, correct: false }) }, "❌ Errado")
+      ));
+    }
+    return el("div", { class: "list-item" }, info, right);
+  }
+
+  function paintGallery() {
+    const card = el("section", { class: "card", style: "margin-top:14px" }, el("h3", {}, "🖼️ Galeria de desenhos"));
+    const d = state.drawing;
+    if (!d.shown) {
+      card.append(el("p", { class: "muted small", style: "margin-top:8px" },
+        `Desenhos: ${d.drawingCount}/${d.connectedCount}. Mostra a galeria quando estiverem todos prontos ou o tempo acabar.`));
+      marking.append(card);
+      return;
+    }
+    const names = Object.fromEntries(state.players.map((p) => [p.id, p.name]));
+    const entries = Object.entries(d.drawings || {});
+    if (!entries.length) {
+      card.append(el("p", { class: "muted", style: "margin-top:8px" }, "Ninguém enviou desenho nesta ronda."));
+    } else {
+      const grid = el("div", { class: "gallery" });
+      entries.forEach(([pid, url]) => {
+        const cur = d.awards?.[pid];
+        grid.append(el("figure", { class: "gallery-item" },
+          el("img", { src: url, alt: `Desenho de ${names[pid] || "—"}` }),
+          el("figcaption", {}, `${names[pid] || "—"} • ${cur != null ? `${cur} pts` : "por marcar"}`),
+          el("div", { class: "controls-row" },
+            ...[10, 5, 0].map((v) => el("button", {
+              class: cur === v ? "btn btn-secondary" : "btn btn-ghost",
+              onClick: () => conn.send({ type: "host:award-drawing", playerId: pid, points: v }),
+            }, `${v}`))
+          )
+        ));
+      });
+      card.append(grid);
+    }
+    marking.append(card);
+  }
 
   return wrap;
-}
-
-function navControls(onPrev, onNext, extra = null) {
-  return el("div", { class: "controls-row" },
-    el("button", { class: "btn", onClick: onPrev }, "Anterior"),
-    el("button", { class: "btn btn-secondary", onClick: onNext }, "Seguinte"),
-    extra
-  );
-}
-
-function renderQuiz() {
-  let i = 0;
-  let reveal = false;
-  const box = el("div", { class: "question-box" });
-  const opts = el("div", { class: "options" });
-  const meta = el("div", { class: "muted small" });
-  const timerEl = el("span", { class: "timer" }, "15s");
-  const timer = createTimer({ duration: 15, onTick: (r) => { timerEl.textContent = `${r}s`; }, onEnd: () => { reveal = true; paint(); } });
-
-  function paint() {
-    const q = QUIZ_QUESTIONS[i];
-    box.innerHTML = "";
-    opts.innerHTML = "";
-    box.append(el("div", { class: "q-label" }, `Pergunta ${i + 1} de ${QUIZ_QUESTIONS.length}`), el("div", { class: "q-text" }, q.q));
-    q.options.forEach((op, idx) => {
-      const cls = "option" + (reveal && idx === q.answer ? " correct" : "");
-      opts.append(el("div", { class: cls }, `${String.fromCharCode(65 + idx)}) ${op}`));
-    });
-    meta.textContent = reveal ? `Resposta: ${String.fromCharCode(65 + q.answer)}) ${q.options[q.answer]}` : "Mostra a pergunta, conta 15s e revela a resposta.";
-  }
-  paint();
-  return el("div", { class: "game-shell" },
-    el("div", { class: "hud" }, el("div", { class: "meta-pill" }, "Tempo: ", timerEl)),
-    box, opts, meta,
-    navControls(() => { i = (i - 1 + QUIZ_QUESTIONS.length) % QUIZ_QUESTIONS.length; reveal = false; timer.reset(15); paint(); },
-               () => { i = (i + 1) % QUIZ_QUESTIONS.length; reveal = false; timer.reset(15); paint(); },
-               el("div", { class: "controls-row" },
-                 el("button", { class: "btn btn-primary", onClick: () => { timer.reset(15); timer.start(); } }, "Iniciar 15s"),
-                 el("button", { class: "btn", onClick: () => { reveal = !reveal; paint(); } }, "Mostrar/ocultar resposta")
-               ))
-  );
-}
-
-function renderMovies() {
-  let i = 0; let reveal = false;
-  const box = el("div", { class: "question-box" });
-  const answer = el("div", { class: "notice" });
-  function paint() {
-    const q = MOVIE_EMOJI_QUESTIONS[i];
-    box.innerHTML = "";
-    box.append(el("div", { class: "q-label" }, `Filme ${i + 1} de ${MOVIE_EMOJI_QUESTIONS.length}`), el("div", { class: "q-text", style: "font-size:clamp(2rem,5vw,4rem)" }, q.emojis));
-    answer.textContent = reveal ? `Resposta: ${q.answer}` : "Resposta escondida (revela depois de todos responderem).";
-  }
-  paint();
-  return el("div", { class: "game-shell" }, box, answer,
-    navControls(() => { i = (i - 1 + MOVIE_EMOJI_QUESTIONS.length) % MOVIE_EMOJI_QUESTIONS.length; reveal = false; paint(); },
-               () => { i = (i + 1) % MOVIE_EMOJI_QUESTIONS.length; reveal = false; paint(); },
-               el("button", { class: "btn btn-primary", onClick: () => { reveal = !reveal; paint(); } }, "Revelar/ocultar")));
-}
-
-function renderMemory() {
-  let showList = true;
-  const timerEl = el("span", { class: "timer" }, "30s");
-  const box = el("div", { class: "question-box" });
-  const timer = createTimer({ duration: 30, onTick: (r) => { timerEl.textContent = `${r}s`; }, onEnd: () => { showList = false; paint(); } });
-  function paint() {
-    box.innerHTML = "";
-    box.append(el("div", { class: "q-label" }, showList ? "Memoriza estes 15 itens (30s)" : "Lista escondida — escreve o máximo que te lembrares (60s)"));
-    if (showList) {
-      const ul = el("ol", { style: "columns:2; gap:24px; font-size:1.2rem; margin-top:10px" });
-      MEMORY_ITEMS.forEach((it) => ul.append(el("li", {}, it)));
-      box.append(ul);
-    } else {
-      box.append(el("p", { class: "muted", style: "margin-top:10px" }, "Quando terminar o tempo de resposta, mostra a lista para corrigir (1 ponto por item correto)."));
-    }
-  }
-  paint();
-  return el("div", { class: "game-shell" },
-    el("div", { class: "hud" }, el("div", { class: "meta-pill" }, "Cronómetro: ", timerEl)),
-    box,
-    el("div", { class: "controls-row" },
-      el("button", { class: "btn btn-primary", onClick: () => { showList = true; paint(); timer.reset(30); timer.start(); } }, "Mostrar lista (30s)"),
-      el("button", { class: "btn", onClick: () => { showList = false; paint(); timer.reset(60); timer.start(); } }, "Esconder / Resposta (60s)"),
-      el("button", { class: "btn btn-ghost", onClick: () => { showList = !showList; paint(); } }, "Alternar lista")
-    )
-  );
-}
-
-function renderMusic() {
-  let i = 0; let reveal = false;
-  const box = el("div", { class: "question-box" });
-  const meta = el("div", { class: "notice" });
-  function paint() {
-    const m = MUSIC_SUGGESTIONS[i];
-    box.innerHTML = "";
-    box.append(
-      el("div", { class: "q-label" }, `Música ${i + 1} de ${MUSIC_SUGGESTIONS.length}`),
-      el("div", { class: "q-text" }, "🎵 Adivinha a música"),
-      el("p", { class: "muted", style: "margin-top:10px" }, "Reproduz um excerto curto no portátil/TV. Pontos: 5 título + 5 artista.")
-    );
-    if (m.src) box.append(el("audio", { controls: "", src: m.src, style: "margin-top:12px; width:min(100%,520px);" }));
-    else box.append(el("p", { class: "small muted", style: "margin-top:10px" }, "Sem ficheiro local ligado. Usa uma fonte disponível ou adiciona o áudio em assets/audio/music/."));
-    meta.textContent = reveal ? `Resposta: ${m.title} — ${m.artist}` : "Resposta escondida.";
-  }
-  paint();
-  return el("div", { class: "game-shell" }, box, meta,
-    navControls(() => { i = (i - 1 + MUSIC_SUGGESTIONS.length) % MUSIC_SUGGESTIONS.length; reveal = false; paint(); },
-               () => { i = (i + 1) % MUSIC_SUGGESTIONS.length; reveal = false; paint(); },
-               el("button", { class: "btn btn-primary", onClick: () => { reveal = !reveal; paint(); } }, "Revelar/ocultar")));
-}
-
-function renderTrueFalse() {
-  let i = 0; let reveal = false;
-  const box = el("div", { class: "question-box" });
-  const answer = el("div", { class: "notice" });
-  function paint() {
-    const q = TRUE_FALSE_QUESTIONS[i];
-    box.innerHTML = "";
-    box.append(el("div", { class: "q-label" }, `Afirmação ${i + 1} de ${TRUE_FALSE_QUESTIONS.length}`), el("div", { class: "q-text" }, q.statement));
-    answer.textContent = reveal ? `Resposta: ${q.answer ? "Verdadeiro" : "Falso"}` : "Mostra a afirmação. Todos respondem ao mesmo tempo.";
-  }
-  paint();
-  return el("div", { class: "game-shell" }, box, answer,
-    navControls(() => { i = (i - 1 + TRUE_FALSE_QUESTIONS.length) % TRUE_FALSE_QUESTIONS.length; reveal = false; paint(); },
-               () => { i = (i + 1) % TRUE_FALSE_QUESTIONS.length; reveal = false; paint(); },
-               el("button", { class: "btn btn-primary", onClick: () => { reveal = !reveal; paint(); } }, "Revelar/ocultar")));
-}
-
-function renderCreativity() {
-  let i = 0;
-  const box = el("div", { class: "question-box" });
-  function paint() {
-    box.innerHTML = "";
-    box.append(
-      el("div", { class: "q-label" }, `Desafio ${i + 1} de ${CREATIVITY_PROMPTS.length}`),
-      el("div", { class: "q-text" }, CREATIVITY_PROMPTS[i]),
-      el("p", { class: "muted", style: "margin-top:10px" }, "1–2 min para preparar. Votação: 10 pts (melhor), 5 pts (2.º). Sem votar em si próprio.")
-    );
-  }
-  paint();
-  return el("div", { class: "game-shell" }, box,
-    el("div", { class: "notice" }, "Sugestão: usa o cronómetro do telemóvel/portátil ou adiciona um timer aqui numa próxima iteração."),
-    navControls(() => { i = (i - 1 + CREATIVITY_PROMPTS.length) % CREATIVITY_PROMPTS.length; paint(); },
-               () => { i = (i + 1) % CREATIVITY_PROMPTS.length; paint(); }));
-}
-
-function renderObservation() {
-  let i = 0; let reveal = false;
-  const box = el("div", { class: "question-box" });
-  const meta = el("div", { class: "notice" });
-  function paint() {
-    const c = OBSERVATION_CHALLENGES[i];
-    box.innerHTML = "";
-    box.append(el("div", { class: "q-label" }, `Desafio ${i + 1} de ${OBSERVATION_CHALLENGES.length}`), el("div", { class: "q-text" }, c.prompt));
-    if (c.image) box.append(el("img", { src: c.image, alt: "Desafio de observação", style: "margin-top:12px; max-height:50vh; border-radius:10px;" }));
-    else box.append(el("p", { class: "muted", style: "margin-top:10px" }, "Sem imagem ligada. Adiciona imagens em assets/images/observation/ e referencia em js/data/observation.js."));
-    meta.textContent = reveal ? `Resposta: ${c.answer}` : "Resposta escondida.";
-  }
-  paint();
-  return el("div", { class: "game-shell" }, box, meta,
-    navControls(() => { i = (i - 1 + OBSERVATION_CHALLENGES.length) % OBSERVATION_CHALLENGES.length; reveal = false; paint(); },
-               () => { i = (i + 1) % OBSERVATION_CHALLENGES.length; reveal = false; paint(); },
-               el("button", { class: "btn btn-primary", onClick: () => { reveal = !reveal; paint(); } }, "Revelar/ocultar")));
-}
-
-function renderFinal() {
-  let i = 0; let reveal = false; let showTie = false;
-  const box = el("div", { class: "question-box" });
-  const meta = el("div", { class: "notice" });
-  function paint() {
-    const q = showTie ? FINAL_TIEBREAKER : FINAL_QUESTIONS[i];
-    box.innerHTML = "";
-    box.append(
-      el("div", { class: "q-label" }, showTie ? "Desempate" : `Final ${i + 1} de ${FINAL_QUESTIONS.length}`),
-      el("div", { class: "q-text" }, q.q),
-      el("p", { class: "muted", style: "margin-top:10px" }, showTie ? "Quem responder corretamente primeiro vence." : "Aposta 0/5/10/15/20 antes de responder. Acertou ganha, errou perde.")
-    );
-    meta.textContent = reveal ? `Resposta: ${q.a}` : "Resposta escondida.";
-  }
-  paint();
-  return el("div", { class: "game-shell" }, box, meta,
-    el("div", { class: "controls-row" },
-      el("button", { class: "btn", onClick: () => { if (!showTie) i = (i - 1 + FINAL_QUESTIONS.length) % FINAL_QUESTIONS.length; reveal = false; paint(); } }, "Anterior"),
-      el("button", { class: "btn btn-secondary", onClick: () => { if (!showTie) i = (i + 1) % FINAL_QUESTIONS.length; reveal = false; paint(); } }, "Seguinte"),
-      el("button", { class: "btn btn-primary", onClick: () => { reveal = !reveal; paint(); } }, "Revelar/ocultar"),
-      el("button", { class: "btn", onClick: () => { showTie = !showTie; reveal = false; paint(); } }, showTie ? "Voltar à final" : "Pergunta de desempate")
-    )
-  );
 }

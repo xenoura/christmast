@@ -59,7 +59,7 @@ ajustados consoante o ritmo do grupo.
   01:15--01:25   Intervalo                                    10 min
   01:25--01:50   Jogo 4 --- Adivinha a música                 25 min
   01:50--02:10   Jogo 5 --- Verdadeiro ou falso               20 min
-  02:10--02:30   Jogo 6 --- Desafio de criatividade           20 min
+  02:10--02:30   Jogo 6 --- Desenhos rápidos                  20 min
   02:30--02:40   Intervalo                                    10 min
   02:40--03:00   Jogo 7 --- Desafio de observação             20 min
   03:00--03:25   Jogo 8 --- Grande final                      25 min
@@ -103,7 +103,7 @@ aplicam-se as regras específicas desse jogo.
 ### Folha de pontuação
 
   ------------------------------------------------------------------------------------------------
-  Jogador      Quiz   Filme   Memória   Música     V/F   Criatividade   Observação   Final   Total
+  Jogador      Quiz   Filme   Memória   Música     V/F       Desenhos   Observação   Final   Total
   --------- ------- ------- --------- -------- ------- -------------- ------------ ------- -------
   Jogador 1                                                                                
 
@@ -441,44 +441,52 @@ direito a utilizar.
 
 ------------------------------------------------------------------------
 
-## Jogo 6 --- Desafio de criatividade
+## Jogo 6 --- Desenhos rápidos
 
 **Duração:** 20 minutos\
-**Material:** papel e caneta\
-**Formato:** desafios individuais
+**Material:** telemóveis dos jogadores e televisão\
+**Formato:** 7 temas, 30 segundos por desenho
 
 ### Como jogar
 
-1.  Cada jogador recebe um desafio.
-2.  Tem 1 a 2 minutos para preparar a sua resposta.
-3.  Cada jogador apresenta a sua criação.
-4.  Os outros participantes votam na execução mais divertida ou
-    criativa.
-5.  O participante não pode votar em si próprio.
+1.  O host escolhe o tema e inicia a ronda (cronómetro de 30 segundos,
+    sincronizado pelo servidor).
+2.  Cada jogador desenha no telemóvel com o dedo ou o rato: escolhe
+    cores, pode apagar ou limpar.
+3.  O desenho é enviado automaticamente quando o tempo acaba, ou antes,
+    se o jogador carregar em "Enviar desenho".
+4.  Quando todos enviaram (ou o tempo acabou), o host carrega em
+    "Mostrar desenhos" na TV. A galeria mostra o autor de cada desenho.
+5.  O host marca cada desenho com 10, 5 ou 0 pontos.
 
-### Desafios possíveis
+### Temas
 
--   Desenhar o Pai Natal sem levantar a caneta.
--   Inventar um anúncio para uma árvore de Natal.
--   Criar uma história de Natal em 30 segundos.
--   Inventar um novo nome para uma rena.
--   Fazer um discurso de Natal como se fosse o Presidente da República.
--   Vender um presente imaginário em 30 segundos.
--   Inventar uma nova tradição natalícia.
+-   Pai Natal
+-   Rena
+-   Árvore
+-   Floco de neve
+-   Presente
+-   Boneco de neve
+-   Estrela
 
-### Pontuação sugerida
+### Pontuação
 
--   Melhor execução: 10 pontos.
+-   Melhor desenho: 10 pontos.
 -   Segundo lugar: 5 pontos.
--   Restantes participantes: 0 pontos.
+-   Restantes: 0 pontos.
 
-Se houver apenas dois jogadores, cada um pode votar na execução do
-outro. Se houver apenas um participante a avaliar, o apresentador pode
-atribuir os pontos segundo critérios de criatividade, clareza e humor.
+A pontuação é atribuída pelo host, por desenho, e recalculada no
+servidor.
 
 ------------------------------------------------------------------------
 
 ## Jogo 7 --- Desafio de observação
+
+**Estado:** as imagens reais (5, com licença livre) ainda não estão em
+`assets/images/observation/`. Enquanto não existirem, a página mostra
+"Sem imagem ligada" e `js/data/observation.js` mantém as respostas por
+definir. Não há imagens nem créditos inventados. Ver `CREDITS.md` quando
+forem adicionadas.
 
 **Duração:** 20 minutos\
 **Material:** televisão e portátil\
@@ -689,6 +697,61 @@ Esses pontos **não são mostrados em nenhum ecrã**: servem apenas para o
 servidor distinguir o host. Em todos os lugares o nome aparece limpo,
 acompanhado do selo **🎙️ Host**. Só pode existir um host por sala e o
 host também joga e soma pontos como os restantes participantes.
+
+### Páginas de jogo e controlo
+
+-   `/lobby/<código>` (ou `#lobby/<código>`): QR, link, código, jogadores
+    ligados, menu dos 8 jogos e classificação.
+-   `/game/<id>` (ou `#game/<id>`): uma página por desafio, com cabeçalho,
+    botão "⬅ Voltar ao início", controlos, apresentação na TV e marcação
+    do host. Ids: `quiz`, `movies`, `memory`, `music`, `truefalse`,
+    `creativity`, `observation`, `final`.
+-   O telemóvel mostra "Resposta enviada ✅" e só depois da revelação
+    indica se acertou e quantos pontos ganhou.
+-   Fluxo dos Jogos 2, 3, 4 e 7: responder → revelar → o host marca. O botão
+    "Revelar respostas" só fica ativo quando todos os ligados responderam;
+    "Forçar revelação" existe para quando alguém se desligou.
+-   Quiz (1) e Verdadeiro/Falso (5) corrigem sozinhos, mas o resultado só
+    aparece depois da revelação.
+
+### Jogo 4 com Spotify (opcional)
+
+O Jogo 4 pode usar Spotify para reproduzir excertos de 30 segundos.
+Sem Spotify, usa ficheiros locais em `assets/audio/music/` ou um embed.
+
+Requisitos:
+
+-   Conta **Spotify Premium** (o Web Playback SDK só funciona com Premium).
+-   Uma app de programador gratuita em <https://developer.spotify.com/> com
+    o **redirect URI** configurado. Usa `http://127.0.0.1:3000/api/spotify/callback`:
+    o Spotify não aceita o IP da LAN em HTTP, e o SDK só funciona em
+    `127.0.0.1` ou HTTPS.
+-   Suporte DRM/Widevine: usa **Chrome ou Edge** no portátil.
+-   Variáveis de ambiente (nunca no código nem no repositório):
+
+    ```
+    SPOTIFY_CLIENT_ID=...
+    SPOTIFY_CLIENT_SECRET=...
+    SPOTIFY_REDIRECT_URI=http://127.0.0.1:3000/api/spotify/callback
+    ```
+
+Depois de arrancar com `npm start`, abre `http://127.0.0.1:3000/api/spotify/auth`
+para ligar a conta, e depois `http://127.0.0.1:3000/game/music`. O dispositivo
+aparece como "Natal Game Night".
+
+Se alguma condição falhar, a página indica o motivo e continua a funcionar
+com o fallback.
+
+### Testes
+
+```
+npm test
+```
+
+Os testes arrancam o servidor real e ligam clientes WebSocket (host e
+jogadores): entrada, respostas sem feedback, revelação, pontuação no servidor,
+memória, música, desenhos e reconexão. Também verificam que as rotas
+e assets existem.
 
 ### Nota
 
