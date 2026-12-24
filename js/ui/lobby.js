@@ -73,7 +73,8 @@ export function renderLobby(roomCode) {
         ...state.games.map((g) => el("a", {
           class: "btn " + (state.gameId === g.id ? "btn-secondary" : ""),
           href: `#game/${g.id}`,
-        }, `${g.num}. ${g.name.split(" ")[0]}`))
+        }, `${g.num}. ${g.name.split(" ")[0]}`)),
+        el("a", { class: "btn btn-ghost", href: "#podium" }, "🏆 Pódio")
       )
     );
 

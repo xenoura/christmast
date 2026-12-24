@@ -730,8 +730,16 @@ Para o jogo funcionar:
 3.  Abre `/game/music`. Se um ficheiro estiver em falta, a página indica
     qual é.
 
-Os endpoints do Spotify que ainda existem no servidor não são usados por
-este jogo e não precisam de configuração.
+
+### Lista de verificação para o dia
+
+1.  Copia os 7 ficheiros `.mp3` para `assets/audio/music/` e confirma os nomes.
+2.  Confirma as 5 imagens em `assets/images/observation/` e o `CREDITS.md`.
+3.  Arranca com `npm start` e abre `/lobby/<código>` na TV.
+4.  Liga pelo menos um telemóvel pelo QR e confirma que aparece na lista.
+5.  Testa um desenho no telemóvel e a galeria na TV.
+6.  Testa a barra de espaço para revelar as respostas no ecrã do host.
+7.  Confirma o pódio em `#podium` no fim.
 
 ### Testes
 

@@ -12,7 +12,6 @@ import { GAMES } from "./js/data/games.js";
 import { QUIZ_QUESTIONS } from "./js/data/quiz.js";
 import { MUSIC_SUGGESTIONS } from "./js/data/music.js";
 import { TRUE_FALSE_QUESTIONS } from "./js/data/true-false.js";
-import * as spotify from "./spotify.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
@@ -75,43 +74,10 @@ app.get("/api/logs", (_req, res) => {
 app.get("/api/info", (_req, res) => {
   res.json({ lanUrl: baseUrl, hostUrl: hostJoinUrl, joinUrl: playerJoinUrl, roomCode: room.code, ip, port: PORT });
 });
-app.get("/api/spotify/status", (_req, res) => res.json(spotify.spotifyStatus()));
-app.get("/api/spotify/auth", (_req, res) => {
-  const url = spotify.authUrl();
-  if (!url) return res.status(503).json({ error: "Spotify não configurado (faltam SPOTIFY_CLIENT_ID / SPOTIFY_CLIENT_SECRET)." });
-  res.redirect(url);
-});
-app.get("/api/spotify/callback", async (req, res) => {
-  try {
-    if (!spotify.verifyState(req.query.state)) return res.status(400).send("Estado OAuth inválido.");
-    await spotify.exchangeCode(req.query.code);
-    res.redirect("/game/music");
-  } catch (e) {
-    log("ERRO", `Spotify callback: ${e.message}`);
-    res.status(500).send(`Falha ao autenticar Spotify: ${e.message}`);
-  }
-});
-app.get("/api/spotify/refresh", async (_req, res) => {
-  const token = await spotify.getValidToken();
-  if (!token) return res.status(401).json({ ok: false, error: "Sem sessão Spotify. Volta a entrar em /api/spotify/auth." });
-  res.json({ ok: true });
-});
-app.get("/api/spotify/token", async (_req, res) => {
-  const token = await spotify.getValidToken();
-  if (!token) return res.status(401).json({ error: "Sem sessão Spotify" });
-  res.json({ token });
-});
-app.get("/api/spotify/search", async (req, res) => {
-  try {
-    res.json({ tracks: await spotify.searchTracks(String(req.query.q || "")) });
-  } catch (e) {
-    res.status(502).json({ error: e.message });
-  }
-});
 app.get("/logs", (_req, res) => {
   res.type("html").send(`<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><title>Logs — Natal Game Night</title><style>body{background:#0b1a14;color:#f4f7f5;font:14px/1.5 ui-monospace,monospace;padding:16px}pre{white-space:pre-wrap}h1{font-size:18px}</style></head><body><h1>🎄 Logs em tempo real</h1><pre id="l">A carregar…</pre><script>async function f(){try{const r=await fetch('/api/logs');document.getElementById('l').textContent=await r.text()}catch(e){document.getElementById('l').textContent='Erro: '+e}setTimeout(f,1000)}f();</script></body></html>`);
 });
-app.get(["/", "/join/:code", "/play/:code", "/lobby/:code", "/game/:id"], (_req, res) => {
+app.get(["/", "/join/:code", "/play/:code", "/lobby/:code", "/game/:id", "/podium"], (_req, res) => {
   res.sendFile(path.join(__dirname, "index.html"));
 });
 app.use("/css", express.static(path.join(__dirname, "css")));

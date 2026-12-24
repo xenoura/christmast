@@ -55,10 +55,6 @@ test("rotas e assets existem", async () => {
     const r = await fetch(base + path);
     assert.equal(r.status, 200, `${path} devia responder 200`);
   }
-  const st = await (await fetch(`${base}/api/spotify/status`)).json();
-  assert.equal(typeof st.configured, "boolean");
-  assert.equal(st.configured, false, "sem variáveis SPOTIFY_* o estado é não configurado");
-  assert.equal((await fetch(`${base}/api/spotify/refresh`)).status, 401);
 });
 
 let host, a, b, aId, bId;

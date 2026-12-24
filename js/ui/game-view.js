@@ -30,7 +30,7 @@ export function renderGame(gameId) {
   const presentation = el("div", {});
   const controls = el("div", {});
   const marking = el("div", {});
-  const spotifyBox = gameId === "music" ? el("div", { class: "card", style: "margin-top:14px" }) : null;
+  const musicBox = gameId === "music" ? el("div", { class: "card", style: "margin-top:14px" }) : null;
 
   wrap.append(
     el("div", { class: "screen-header" },
@@ -48,10 +48,10 @@ export function renderGame(gameId) {
     controls,
     marking
   );
-  if (spotifyBox) wrap.append(spotifyBox);
+  if (musicBox) wrap.append(musicBox);
 
   const conn = connectAs("host");
-  if (spotifyBox) mountMusicPanel(spotifyBox, () => (state ? MUSIC_SUGGESTIONS[state.questionIndex] : null));
+  if (musicBox) mountMusicPanel(musicBox, () => (state ? MUSIC_SUGGESTIONS[state.questionIndex] : null));
   let state = null;
   let selectSent = false;
   let memoryUntil = 0;
@@ -61,6 +61,25 @@ export function renderGame(gameId) {
   let drawEndsAt = 0;
   let drawKey = "";
   let drawTimer = null;
+  let obsRang = false;
+  let drawRang = false;
+  const timeUpSound = new Audio("/assets/audio/sfx/time-up.wav");
+  const ring = () => timeUpSound.play().catch(() => {});
+
+  // Barra de espaço revela ou oculta as respostas (ou abre a galeria de desenhos), sem rato.
+  const onSpace = (e) => {
+    if (e.code !== "Space" || e.repeat) return;
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+    if (!state) return;
+    e.preventDefault();
+    if (gameId === "creativity") {
+      const d = state.drawing;
+      if (d.active && (state.allAnswered || Date.now() >= drawEndsAt + DRAW_GRACE_MS)) conn.send({ type: "host:show-drawings" });
+      return;
+    }
+    if (state.revealed || state.allAnswered) conn.send({ type: "host:reveal", value: !state.revealed });
+  };
+  document.addEventListener("keydown", onSpace);
 
   conn.onState((s) => {
     state = s;
@@ -75,6 +94,7 @@ export function renderGame(gameId) {
       const key = `${s.drawing.round}:${s.drawing.endsAt}`;
       if (key !== drawKey) {
         drawKey = key;
+        drawRang = false;
         drawEndsAt = Date.now() + (s.drawing.remainingMs || 0);
         // Repinta quando o tempo acabar, para ativar "Mostrar desenhos".
         clearTimeout(drawTimer);
@@ -91,11 +111,16 @@ export function renderGame(gameId) {
   // Relógios (memória, observação e desenho) atualizam só o número, sem repintar o ecrã.
   const clock = setInterval(() => {
     if (!wrap.isConnected) {
-      if (Date.now() > created + 3000) clearInterval(clock);
+      if (Date.now() > created + 3000) {
+        clearInterval(clock);
+        document.removeEventListener("keydown", onSpace);
+      }
       return;
     }
     const now = Date.now();
     const sec = (end) => String(Math.max(0, Math.ceil((end - now) / 1000)));
+    if (obsEndsAt && now >= obsEndsAt && !obsRang) { obsRang = true; ring(); }
+    if (drawEndsAt && now >= drawEndsAt && !drawRang) { drawRang = true; ring(); }
     const d = wrap.querySelector("[data-clock='draw']");
     if (d) d.textContent = sec(drawEndsAt);
     const o = wrap.querySelector("[data-clock='obs']");
@@ -214,7 +239,7 @@ export function renderGame(gameId) {
       if (gameId === "observation") {
         extra.append(
           el("button", { class: "btn btn-ghost", onClick: () => { obsHidden = !obsHidden; paint(); } }, obsHidden ? "Mostrar imagem" : "Esconder imagem"),
-          el("button", { class: "btn btn-ghost", onClick: () => { obsEndsAt = Date.now() + OBSERVATION_MS; } }, "⏱ Observação 30s"),
+          el("button", { class: "btn btn-ghost", onClick: () => { obsEndsAt = Date.now() + OBSERVATION_MS; obsRang = false; } }, "⏱ Observação 30s"),
           el("span", { class: "big-clock" }, el("span", { "data-clock": "obs" }, "0"), " s")
         );
       }

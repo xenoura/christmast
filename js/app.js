@@ -4,6 +4,7 @@ import { renderHome, renderPlayers, renderGames, renderScoreboard } from "./ui/s
 import { renderGame } from "./ui/game-view.js";
 import { renderCatchGifts } from "./games/catch-gifts.js";
 import { renderLobby } from "./ui/lobby.js";
+import { renderPodium } from "./ui/podium.js";
 import { renderPhone } from "./ui/phone.js";
 import { disconnect } from "./net/client.js";
 import { rankedPlayers, getPlayerTotal } from "./utils/scoring.js";
@@ -18,7 +19,7 @@ function screenFromHash() {
   }
   // Fallback para leitores de QR que removem o fragmento #
   const parts = location.pathname.replace(/^\/+|\/+$/g, "").split("/");
-  if (["join", "play", "lobby", "game"].includes(parts[0])) {
+  if (["join", "play", "lobby", "game", "podium"].includes(parts[0])) {
     return { screen: parts[0], param: parts[1] || null };
   }
   return { screen: "home", param: null };
@@ -46,6 +47,7 @@ function render() {
     case "game": node = renderGame(param); break;
     case "catch": node = renderCatchGifts(); break;
     case "lobby": node = renderLobby(param); break;
+    case "podium": node = renderPodium(); break;
     case "join":
     case "play": node = renderPhone(param); break;
     default: node = renderHome();
