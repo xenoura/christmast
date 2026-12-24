@@ -1,3 +1,4 @@
+// Gerado a partir de desafios/desafios.xlsx.
 export const FINAL_QUESTIONS = [
   { q: "Qual é o elemento químico com o número atómico 1?", a: "Hidrogénio" },
   { q: "Qual é a capital da Islândia?", a: "Reiquiavique" },

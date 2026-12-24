@@ -1,4 +1,4 @@
-// Desenhos rápidos: 7 temas curtos, 30 s por desenho. Cada tema é uma ronda.
+// Desenhos rápidos. Gerado a partir de desafios/desafios.xlsx.
 export const CREATIVITY_PROMPTS = [
   "Pai Natal",
   "Rena",

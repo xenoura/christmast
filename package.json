@@ -7,11 +7,16 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
-    "test": "node --test test/ws.test.js"
+    "test": "node --test test/ws.test.js",
+    "desafios:exportar": "node scripts/desafios.mjs exportar",
+    "desafios:construir": "node scripts/desafios.mjs construir"
   },
   "dependencies": {
     "express": "^5.1.0",
     "qrcode": "^1.5.4",
     "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "xlsx": "^0.18.5"
   }
 }

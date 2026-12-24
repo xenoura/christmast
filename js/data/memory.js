@@ -1,3 +1,4 @@
+
 export const MEMORY_ITEMS = [
   "Chave",
   "Maçã",

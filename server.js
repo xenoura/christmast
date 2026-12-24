@@ -12,6 +12,10 @@ import { GAMES } from "./js/data/games.js";
 import { QUIZ_QUESTIONS } from "./js/data/quiz.js";
 import { MUSIC_SUGGESTIONS } from "./js/data/music.js";
 import { TRUE_FALSE_QUESTIONS } from "./js/data/true-false.js";
+import { MOVIE_EMOJI_QUESTIONS } from "./js/data/movies.js";
+import { CREATIVITY_PROMPTS } from "./js/data/creativity.js";
+import { OBSERVATION_CHALLENGES } from "./js/data/observation.js";
+import { FINAL_QUESTIONS } from "./js/data/final.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
@@ -32,13 +36,13 @@ function log(level, msg) {
 
 const ROUNDS = {
   quiz: QUIZ_QUESTIONS.length,
-  movies: 10,
+  movies: MOVIE_EMOJI_QUESTIONS.length,
   memory: 1,
   music: MUSIC_SUGGESTIONS.length,
   truefalse: TRUE_FALSE_QUESTIONS.length,
-  creativity: 7,
-  observation: 5,
-  final: 5,
+  creativity: CREATIVITY_PROMPTS.length,
+  observation: OBSERVATION_CHALLENGES.length,
+  final: FINAL_QUESTIONS.length,
 };
 
 function lanIp() {

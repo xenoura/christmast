@@ -1,5 +1,4 @@
-// Ordem fixa escolhida: a faixa 1 é tocada primeiro, depois a 2, e assim por diante.
-// src: ficheiro local em assets/audio/music/ (uso offline).
+// Ordem fixa: a faixa 1 é tocada primeiro. Gerado a partir de desafios/desafios.xlsx.
 export const MUSIC_SUGGESTIONS = [
   { title: "Last Christmas", artist: "Wham!", src: "/assets/audio/music/01-last-christmas.mp3" },
   { title: "All I Want for Christmas Is You", artist: "Mariah Carey", src: "/assets/audio/music/02-all-i-want-for-christmas.mp3" },
