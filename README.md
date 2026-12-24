@@ -714,33 +714,24 @@ host também joga e soma pontos como os restantes participantes.
 -   Quiz (1) e Verdadeiro/Falso (5) corrigem sozinhos, mas o resultado só
     aparece depois da revelação.
 
-### Jogo 4 com Spotify (opcional)
+### Jogo 4 com músicas locais
 
-O Jogo 4 pode usar Spotify para reproduzir excertos de 30 segundos.
-Sem Spotify, usa ficheiros locais em `assets/audio/music/` ou um embed.
+O Jogo 4 toca excertos de ficheiros locais. Cada música é reproduzida pela
+ordem definida em `js/data/music.js`, durante 5, 10 ou 15 segundos (o host
+escolhe a duração; 10 segundos por defeito).
 
-Requisitos:
+Para o jogo funcionar:
 
--   Conta **Spotify Premium** (o Web Playback SDK só funciona com Premium).
--   Uma app de programador gratuita em <https://developer.spotify.com/> com
-    o **redirect URI** configurado. Usa `http://127.0.0.1:3000/api/spotify/callback`:
-    o Spotify não aceita o IP da LAN em HTTP, e o SDK só funciona em
-    `127.0.0.1` ou HTTPS.
--   Suporte DRM/Widevine: usa **Chrome ou Edge** no portátil.
--   Variáveis de ambiente (nunca no código nem no repositório):
+1.  Copia os ficheiros `.mp3` para `assets/audio/music/` com os nomes
+    `01-last-christmas.mp3` a `07-um-grande-grande-amor.mp3`.
+2.  Confirma que o campo `src` de cada música em `js/data/music.js` aponta
+    para o ficheiro correspondente, por exemplo
+    `/assets/audio/music/01-last-christmas.mp3`.
+3.  Abre `/game/music`. Se um ficheiro estiver em falta, a página indica
+    qual é.
 
-    ```
-    SPOTIFY_CLIENT_ID=...
-    SPOTIFY_CLIENT_SECRET=...
-    SPOTIFY_REDIRECT_URI=http://127.0.0.1:3000/api/spotify/callback
-    ```
-
-Depois de arrancar com `npm start`, abre `http://127.0.0.1:3000/api/spotify/auth`
-para ligar a conta, e depois `http://127.0.0.1:3000/game/music`. O dispositivo
-aparece como "Natal Game Night".
-
-Se alguma condição falhar, a página indica o motivo e continua a funcionar
-com o fallback.
+Os endpoints do Spotify que ainda existem no servidor não são usados por
+este jogo e não precisam de configuração.
 
 ### Testes
 
