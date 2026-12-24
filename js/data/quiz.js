@@ -1,3 +1,4 @@
+
 export const QUIZ_QUESTIONS = [
   { q: "Qual é a capital da Austrália?", options: ["Sydney", "Canberra", "Melbourne"], answer: 1 },
   { q: "Qual é o maior planeta do Sistema Solar?", options: ["Saturno", "Júpiter", "Neptuno"], answer: 1 },

@@ -1,3 +1,4 @@
+
 export const TRUE_FALSE_QUESTIONS = [
   { statement: "Os polvos têm três corações.", answer: true },
   { statement: "Os morcegos são cegos.", answer: false },

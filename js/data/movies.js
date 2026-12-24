@@ -1,3 +1,4 @@
+
 export const MOVIE_EMOJI_QUESTIONS = [
   { emojis: "🦁👑", answer: "O Rei Leão" },
   { emojis: "🚢🧊❤️", answer: "Titanic" },

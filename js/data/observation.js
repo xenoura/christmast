@@ -1,5 +1,4 @@
-// Desafio de observação: 5 imagens reais em assets/images/observation/ (ver CREDITS.md).
-// image: caminho a partir da raiz do site. prompt: pergunta na TV. answer: revelada depois de "Revelar".
+// Gerado a partir de desafios/desafios.xlsx.
 export const OBSERVATION_CHALLENGES = [
   { prompt: "Quantas bolas cor de creme se veem na árvore?", answer: "Duas.", image: "/assets/images/observation/01.png" },
   { prompt: "Que cor domina a imagem?", answer: "Roxo e azul, com toques de vermelho e luzes brancas.", image: "/assets/images/observation/02.png" },

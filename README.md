@@ -758,3 +758,13 @@ Sem `npm start`, a aplicação continua a funcionar em modo local/simples
 (abrindo `index.html` ou servindo a pasta com `python3 -m http.server`),
 com os jogadores configurados manualmente e o mini-jogo 2D disponível.
 # christmast
+
+## Editar os desafios numa folha de Excel
+
+Os desafios (quiz, filmes, verdadeiro/falso, músicas, observação, memória, final e desenhos) estão em `desafios/desafios.xlsx`.
+
+1. Para gerar a folha a partir dos dados atuais: `npm run desafios:exportar`.
+2. Edite a folha no Excel (um separador por tipo de desafio; a linha 1 é o cabeçalho).
+3. Para atualizar o jogo: `npm run desafios:construir`. O script valida a folha e reescreve `js/data/*.js`. Se houver erros, aborta sem alterar nada e indica a linha.
+4. Para acrescentar desafios, escreva novas linhas por baixo das existentes. Nas músicas, o ficheiro indicado na coluna `ficheiro` tem de existir em `assets/audio/music/`; nas observações, a coluna `imagem` aponta para `assets/images/observation/`.
+5. Depois de reconstruir, correr `npm test`.
