@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="pt-PT">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Natal Game Night 2026</title>
+    <meta name="description" content="Noite de jogos natalícios para 2 a 5 pessoas, com televisão e portátil." />
+    <base href="/" />
+    <link rel="stylesheet" href="/css/base.css" />
+    <link rel="stylesheet" href="/css/layout.css" />
+    <link rel="stylesheet" href="/css/components.css" />
+  </head>
+  <body>
+    <div id="app" class="app">
+      <header class="app-header">
+        <div class="brand">
+          <p class="eyebrow">🎄 Natal 2026</p>
+          <h1>Natal Game Night</h1>
+          <p class="subtitle">8 jogos • 2–5 jogadores • TV + portátil • 0 €</p>
+        </div>
+        <div class="header-meta">
+          <div id="headerPlayers" class="meta-pill">Jogadores: —</div>
+          <div id="headerScore" class="meta-pill">Pontuação: —</div>
+        </div>
+      </header>
+
+      <main class="app-main">
+        <aside class="sidebar">
+          <nav class="panel" aria-label="Navegação">
+            <h2 class="panel-title">Menu</h2>
+            <div class="nav-list">
+              <button class="nav-btn" data-screen="home">Início</button>
+              <button class="nav-btn" data-screen="players">Jogadores</button>
+              <button class="nav-btn" data-screen="lobby">Sala / QR (TV)</button>
+              <button class="nav-btn" data-screen="games">Jogos</button>
+              <button class="nav-btn" data-screen="scoreboard">Classificação</button>
+              <button class="nav-btn" data-screen="catch">Mini-jogo: Apanha os Presentes</button>
+            </div>
+          </nav>
+
+          <section class="panel">
+            <h2 class="panel-title">Controlos</h2>
+            <p class="muted small">Use o portátil para controlar e a TV para mostrar.</p>
+            <div class="controls-row">
+              <button id="btnReset" class="btn btn-ghost" type="button">Reiniciar progresso</button>
+            </div>
+          </section>
+        </aside>
+
+        <section id="screenRoot" class="screen-root panel panel-main" aria-live="polite">
+          <!-- Renderizado por JS -->
+        </section>
+      </main>
+
+      <footer class="app-footer">
+        <span>Feito para uma noite simples, divertida e sem orçamento.</span>
+        <span class="muted">Dica: use F11 para ecrã inteiro.</span>
+      </footer>
+    </div>
+
+    <script type="module" src="/js/app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "name": "natal-game-night-2026",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Natal Game Night 2026 — noite de jogos natalícios local com ecrã na TV e controladores no telemóvel",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "qrcode": "^1.5.4",
+    "ws": "^8.18.0"
+  }
+}

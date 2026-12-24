@@ -1,0 +1,141 @@
+.app {
+  max-width: var(--maxw);
+  margin: 0 auto;
+  padding: 20px;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.app-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 22px;
+  background: linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0.02));
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.brand h1 {
+  font-size: clamp(1.8rem, 3vw, 3rem);
+  line-height: 1.1;
+  margin-top: 4px;
+  letter-spacing: 0.2px;
+}
+
+.eyebrow {
+  color: #ffd7d7;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 0.85rem;
+}
+
+.subtitle {
+  margin-top: 8px;
+  color: var(--muted);
+}
+
+.header-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-end;
+}
+
+.meta-pill {
+  padding: 10px 14px;
+  border-radius: 999px;
+  background: rgba(0,0,0,0.2);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.95rem;
+  white-space: nowrap;
+}
+
+.app-main {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: 16px;
+  align-items: stretch;
+  flex: 1;
+}
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.panel {
+  background: linear-gradient(180deg, var(--panel), var(--panel-2));
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.panel-main {
+  padding: 22px;
+  min-height: 560px;
+}
+
+.sidebar .panel {
+  padding: 18px;
+}
+
+.panel-title {
+  font-size: 1rem;
+  margin-bottom: 14px;
+  color: #f9fbfa;
+}
+
+.app-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 4px 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+/* Modo telemóvel: esconde a moldura do portátil/TV */
+body.phone-mode .app-header,
+body.phone-mode .sidebar,
+body.phone-mode .app-footer {
+  display: none;
+}
+body.phone-mode .app {
+  padding: 6px;
+}
+body.phone-mode .panel-main {
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  padding: 6px;
+  min-height: auto;
+}
+
+@media (max-width: 980px) {
+  .app-main {
+    grid-template-columns: 1fr;
+  }
+  .panel-main {
+    min-height: 420px;
+  }
+  .app-header {
+    flex-direction: column;
+  }
+  .header-meta {
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 640px) {
+  .app { padding: 12px; }
+  .panel-main, .sidebar .panel, .app-header { padding: 16px; }
+  .app-footer { flex-direction: column; }
+}
