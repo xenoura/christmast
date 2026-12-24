@@ -4,7 +4,7 @@ import { el } from "../utils/dom.js";
 // (dispositivo "Natal Game Night"). Sem login, SDK ou DRM, cai para ficheiros locais ou embed.
 // O SDK só funciona em localhost (127.0.0.1) ou HTTPS: num endereço da LAN em HTTP usa o fallback.
 const SDK_URL = "https://sdk.scdn.co/spotify-player.js";
-const PREVIEW_MS = 30000;
+const DURATIONS = [5, 10, 15];
 
 export function mountSpotifyPanel(container, getPreset) {
   const msg = el("p", { class: "muted small" }, "A verificar Spotify…");
@@ -13,10 +13,16 @@ export function mountSpotifyPanel(container, getPreset) {
   const query = el("input", { class: "input", placeholder: "Pesquisar faixa no Spotify" });
 
   container.append(
-    el("h3", {}, "🎧 Reprodução de 30 s"),
+    el("h3", {}, "🎧 Reprodução"),
     msg,
     el("div", { class: "controls-row", style: "margin-top:8px" },
-      el("button", { class: "btn btn-primary", onClick: () => playPreset() }, "▶ Tocar 30s"),
+      el("span", { class: "muted small" }, "Duração:"),
+      ...DURATIONS.map((d) => el("button", {
+        class: "btn " + (d === previewSec ? "btn-secondary" : "btn-ghost"),
+        "data-dur": String(d),
+        onClick: () => setDuration(d),
+      }, `${d} s`)),
+      el("button", { class: "btn btn-primary", onClick: () => playPreset() }, "▶ Tocar"),
       el("button", { class: "btn btn-ghost", onClick: () => stop() }, "■ Parar")
     ),
     audioHost,
@@ -32,8 +38,18 @@ export function mountSpotifyPanel(container, getPreset) {
   let deviceId = null;
   let player = null;
   let timer = null;
+  let previewSec = 10;
+  const previewMs = () => previewSec * 1000;
 
   const say = (t) => { msg.textContent = t; };
+
+  // Escolhe a duração do excerto (5, 10 ou 15 s) e atualiza os botões.
+  function setDuration(sec) {
+    previewSec = sec;
+    container.querySelectorAll("[data-dur]").forEach((b) => {
+      b.className = "btn " + (Number(b.dataset.dur) === sec ? "btn-secondary" : "btn-ghost");
+    });
+  }
 
   async function getToken(retry = true) {
     const r = await fetch("/api/spotify/token");
@@ -52,7 +68,7 @@ export function mountSpotifyPanel(container, getPreset) {
 
   function armStop() {
     clearTimeout(timer);
-    timer = setTimeout(stop, PREVIEW_MS);
+    timer = setTimeout(stop, previewMs());
   }
 
   function stop() {
@@ -72,7 +88,7 @@ export function mountSpotifyPanel(container, getPreset) {
         body: JSON.stringify({ uris: [uri] }),
       });
       if (!r.ok) return say(`O Spotify recusou a reprodução (HTTP ${r.status}).`);
-      say("🟢 A tocar (30 s).");
+      say(`🟢 A tocar (${previewSec} s).`);
       armStop();
     } catch (e) {
       say(`Erro Spotify: ${e.message}`);
@@ -91,7 +107,7 @@ export function mountSpotifyPanel(container, getPreset) {
         src: `https://open.spotify.com/embed/track/${encodeURIComponent(m.embedId)}`,
         width: "100%", height: "152", allow: "encrypted-media", title: "Excerto Spotify",
       }));
-      say("Embed Spotify: pára manualmente aos 30 s.");
+      say(`Embed Spotify: pára manualmente aos ${previewSec} s.`);
       return;
     }
     say("Sem áudio para esta música. Pesquisa e liga o Spotify, ou adiciona o ficheiro em assets/audio/music/.");
@@ -121,7 +137,7 @@ export function mountSpotifyPanel(container, getPreset) {
     if (!r.ok) return say(data.error || "Erro na pesquisa.");
     (data.tracks || []).forEach((t) => results.append(el("div", { class: "list-item" },
       el("div", {}, el("div", { class: "name" }, t.title), el("div", { class: "sub" }, t.artist)),
-      el("button", { class: "btn btn-secondary", onClick: () => playUri(t.uri) }, "▶ 30s")
+      el("button", { class: "btn btn-secondary", onClick: () => playUri(t.uri) }, "▶ Tocar")
     )));
   }
 
